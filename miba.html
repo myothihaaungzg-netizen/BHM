@@ -1,0 +1,1385 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Enterprise Multi-Branch Inventory Control Console</title>
+    <link href="https://unpkg.com/boxicons@2.1.4/css/boxicons.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    
+    <style>
+        :root {
+            --bg-primary: #f4f6f9;
+            --sidebar-bg: #1e293b;
+            --sidebar-hover: #334155;
+            --accent: #2563eb;
+            --text-dark: #0f172a;
+            --text-muted: #64748b;
+            --border: #cbd5e1;
+            --success: #10b981;
+            --danger: #ef4444;
+            --warning: #f59e0b;
+            --purple: #8b5cf6;
+            --dark-blue: #0f172a;
+            --teal: #0d9488;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Segoe UI', system-ui, sans-serif; }
+        body { background: var(--bg-primary); display: flex; color: var(--text-dark); overflow: hidden; height: 100vh; }
+
+        /* --- LOGIN SCREEN OVERLAY STYLE --- */
+        #login-screen {
+            position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
+            background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+            display: flex; align-items: center; justify-content: center;
+            z-index: 9999; transition: 0.3s opacity ease;
+        }
+        .login-box {
+            background: white; padding: 40px; border-radius: 12px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.3); width: 100%; max-width: 400px;
+            text-align: center;
+        }
+        .login-box h2 { margin-bottom: 10px; color: var(--text-dark); font-weight: 700; }
+        .login-box p { color: var(--text-muted); font-size: 14px; margin-bottom: 25px; }
+        .login-form { display: flex; flex-direction: column; gap: 15px; text-align: left; }
+        .login-form .form-group { display: flex; flex-direction: column; gap: 6px; }
+        .login-form label { font-size: 13px; font-weight: 600; color: #475569; }
+        .login-form input { padding: 12px; border: 1px solid var(--border); border-radius: 6px; font-size: 14px; width: 100%; }
+        .btn-login { background: var(--accent); color: white; padding: 12px; border: none; border-radius: 6px; font-weight: bold; font-size: 15px; cursor: pointer; transition: 0.2s; text-align: center; width: 100%; margin-top: 10px; }
+        .btn-login:hover { background: #1d4ed8; }
+        #login-error { color: var(--danger); font-size: 13px; font-weight: 600; margin-top: 10px; text-align: center; display: none; }
+
+        /* --- MAIN SYSTEM INTERFACE --- */
+        #main-system { display: none; width: 100vw; height: 100vh; }
+        #main-system.authenticated { display: flex; }
+
+        /* --- Sidebar Navigation --- */
+        .sidebar { width: 280px; height: 100vh; background: var(--sidebar-bg); color: white; display: flex; flex-direction: column; overflow-y: auto; }
+        .sidebar-header { padding: 20px 25px 5px 25px; font-size: 18px; font-weight: bold; letter-spacing: 1px; text-transform: uppercase; color: #38bdf8; text-align: center; }
+        .user-badge { text-align: center; padding-bottom: 15px; font-size: 12px; color: var(--text-muted); border-bottom: 1px solid #334155; }
+        .branch-menu { padding: 15px 0; flex-grow: 1; }
+        .branch-item { padding: 12px 25px; display: flex; align-items: center; justify-content: space-between; cursor: pointer; transition: 0.3s; color: #cbd5e1; font-weight: 500; }
+        .branch-item:hover, .branch-item.active { background: var(--sidebar-hover); color: white; border-left: 4px solid var(--accent); }
+        
+        /* Subsections inside Branches */
+        .sub-menu { display: none; background: #0f172a; padding: 5px 0; }
+        .sub-menu.open { display: block; }
+        .sub-menu-items-container { display: flex; flex-direction: column; }
+        .sub-item { padding: 10px 45px; font-size: 14px; color: #94a3b8; cursor: pointer; display: flex; align-items: center; gap: 10px; transition: 0.2s; }
+        .sub-item:hover, .sub-item.active { color: white; background: var(--sidebar-hover); }
+
+        .sidebar-footer { padding: 15px 25px; border-top: 1px solid #334155; background: #111827; }
+        .btn-logout { background: none; color: #94a3b8; border: none; font-size: 14px; font-weight: 500; cursor: pointer; display: flex; align-items: center; gap: 8px; width: 100%; transition: 0.2s; }
+        .btn-logout:hover { color: var(--danger); }
+
+        /* --- Main Content Area --- */
+        .main-content { flex-grow: 1; height: 100vh; overflow-y: auto; padding: 35px; display: flex; flex-direction: column; gap: 30px; }
+        .view-panel { display: none; flex-grow: 1; }
+        .view-panel.active { display: block; }
+        
+        .page-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 25px; padding-bottom: 15px; border-bottom: 1px solid var(--border); }
+        .page-header h2 { font-size: 24px; font-weight: 600; }
+        .page-header span { font-size: 14px; color: var(--text-muted); font-weight: normal; background: #e2e8f0; padding: 4px 10px; border-radius: 15px; margin-left: 10px; }
+
+        /* --- Dashboard Summary Grid --- */
+        .dashboard-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 20px; margin-bottom: 30px; }
+        .stat-card { background: white; padding: 20px; border-radius: 8px; border: 1px solid var(--border); box-shadow: 0 2px 4px rgba(0,0,0,0.02); }
+        .stat-card h4 { color: var(--text-muted); font-size: 13px; text-transform: uppercase; margin-bottom: 8px; }
+        .stat-card p { font-size: 22px; font-weight: bold; }
+
+        /* Live Status Indicator Dots Styles */
+        .status-container-box { display: flex; flex-wrap: wrap; gap: 15px; background: white; padding: 20px; border-radius: 8px; border: 1px solid var(--border); margin-bottom: 25px; }
+        .status-pill { display: flex; align-items: center; gap: 10px; background: #f8fafc; border: 1px solid #e2e8f0; padding: 10px 16px; border-radius: 30px; font-weight: 600; font-size: 13px; min-width: 140px; box-shadow: 0 1px 3px rgba(0,0,0,0.02); }
+        .status-dot { width: 11px; height: 11px; border-radius: 50%; display: inline-block; background: #94a3b8; box-shadow: 0 0 0 3px #e2e8f0; transition: 0.3s ease; }
+        .status-pill.active .status-dot { background: var(--success); box-shadow: 0 0 8px #10b981, 0 0 0 3px #d1fae5; animation: pulseGlow 2s infinite; }
+        
+        @keyframes pulseGlow {
+            0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.5), 0 0 0 3px rgba(16, 185, 129, 0.1); }
+            70% { box-shadow: 0 0 0 6px rgba(16, 185, 129, 0), 0 0 0 3px rgba(16, 185, 129, 0.2); }
+            100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0), 0 0 0 3px rgba(16, 185, 129, 0.1); }
+        }
+
+        /* Financial Analytics Grid Layout */
+        .finance-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 15px; margin-bottom: 20px; width: 100%; }
+        .finance-card { background: #fff; padding: 15px; border-radius: 6px; border-left: 4px solid var(--accent); border-top: 1px solid var(--border); border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); box-shadow: 0 2px 4px rgba(0,0,0,0.02); }
+        .finance-card.f-cash { border-left-color: var(--success); }
+        .finance-card.f-kpay { border-left-color: var(--warning); }
+        .finance-card.f-bank { border-left-color: var(--purple); }
+        .finance-card.f-due { border-left-color: var(--danger); }
+        .finance-card h5 { font-size: 11px; text-transform: uppercase; color: var(--text-muted); margin-bottom: 4px; }
+        .finance-card p { font-size: 16px; font-weight: bold; color: var(--text-dark); }
+
+        /* --- Control Forms & Inputs --- */
+        .action-container { background: white; padding: 20px; border-radius: 8px; border: 1px solid var(--border); margin-bottom: 15px; display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+        .filter-container { background: #f8fafc; padding: 15px; border-radius: 8px; border: 1px solid var(--border); margin-bottom: 25px; display: flex; flex-wrap: wrap; gap: 15px; align-items: flex-end; }
+        .form-group { display: flex; flex-direction: column; gap: 6px; }
+        .form-group label { font-size: 13px; font-weight: 600; color: #475569; }
+        input, select { padding: 9px 12px; border: 1px solid var(--border); border-radius: 6px; outline: none; font-size: 14px; min-width: 110px; }
+        .input-qty { width: 70px !important; min-width: 70px; text-align: center; }
+        .input-packing-rule { width: 65px !important; min-width: 65px; text-align: center; background: #f8fafc; }
+        .input-finance { width: 100px !important; min-width: 100px; text-align: right; }
+        
+        /* Buttons */
+        button { padding: 10px 18px; border-radius: 6px; border: none; font-weight: bold; font-size: 14px; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; transition: 0.2s; }
+        .btn-primary { background: var(--accent); color: white; }
+        .btn-success { background: var(--success); color: white; }
+        .btn-secondary { background: #64748b; color: white; }
+
+        /* --- Data Tables --- */
+        .table-container { background: white; border-radius: 8px; border: 1px solid var(--border); overflow-x: auto; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05); margin-bottom: 15px; }
+        table { width: 100%; border-collapse: collapse; text-align: left; font-size: 14px; }
+        th { background: #f8fafc; padding: 14px 18px; text-transform: uppercase; font-size: 12px; letter-spacing: 0.5px; border-bottom: 2px solid var(--border); }
+        td { padding: 14px 18px; border-bottom: 1px solid #f1f5f9; }
+        
+        tr.voided-row { background: #f1f5f9 !important; color: #94a3b8 !important; text-decoration: line-through; text-decoration-color: #cbd5e1; }
+        tr.voided-row td { color: #94a3b8 !important; }
+        tr.voided-row .badge-total-pcs, tr.voided-row .badge-qty { background: #e2e8f0 !important; color: #94a3b8 !important; text-decoration: line-through; }
+        tr.voided-row .badge-payment { background: #e2e8f0 !important; color: #94a3b8 !important; }
+        
+        tr:hover { background: #f8fafc; }
+        
+        .badge-qty { display: inline-block; padding: 3px 8px; background: #f1f5f9; border-radius: 4px; font-size: 12px; font-weight: 600; color: #334155; margin-right: 3px; }
+        .badge-total-pcs { display: inline-block; padding: 3px 8px; background: #e0f2fe; border-radius: 4px; font-size: 12px; font-weight: 700; color: #0369a1; }
+        .badge-payment { display: inline-block; padding: 2px 6px; border-radius: 4px; font-size: 11px; font-weight: bold; text-transform: uppercase; }
+        .badge-payment.cash { background: #d1fae5; color: #065f46; }
+        .badge-payment.credit { background: #fee2e2; color: #991b1b; }
+        
+        .btn-delete { background: none; color: var(--danger); font-size: 16px; padding: 4px; cursor: pointer; }
+        .btn-mark-void { background: #fee2e2; color: #b91c1c; font-size: 11px; padding: 4px 8px; border-radius: 4px; font-weight: bold; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
+        .btn-mark-void:hover { background: #fca5a5; }
+
+        .audit-wrapper { background: #fff; padding: 20px; border-radius: 8px; border: 1px solid var(--border); margin-top: 25px; display: none; }
+        .audit-header { font-size: 15px; font-weight: 700; color: var(--dark-blue); margin-bottom: 15px; display: flex; align-items: center; gap: 8px; border-bottom: 1px dashed var(--border); padding-bottom: 10px; }
+    </style>
+</head>
+<body>
+
+    <div id="login-screen">
+        <div class="login-box">
+            <h2><i class='bx bxs-lock-open-alt' style="color: var(--accent); font-size: 40px; display: block; margin-bottom: 10px;"></i>Biz Hub Myanmar</h2>
+            <p>Inventory & Cash Control Console</p>
+            <div class="login-form">
+                <div class="form-group">
+                    <label>Username (အကောင့်အမည်)</label>
+                    <input type="text" id="login-user" placeholder="Enter username" autocomplete="off">
+                </div>
+                <div class="form-group">
+                    <label>Password (လျှို့ဝှက်နံပါတ်)</label>
+                    <input type="password" id="login-pass" placeholder="Enter password">
+                </div>
+                <button class="btn-login" onclick="validateSystemLogin()">Sign In</button>
+            </div>
+            <div id="login-error">❌ Invalid username or password!</div>
+        </div>
+    </div>
+
+    <div id="main-system">
+        
+        <div class="sidebar">
+            <div class="sidebar-header"><i class='bx bx-cube-alt'></i> Central Stock</div>
+            <div class="user-badge">Logged in as: <strong id="session-user-title" style="color:#38bdf8">None</strong></div>
+            <nav class="branch-menu" id="main-sidebar-navigation-menu">
+                
+                <div class="branch-item active" id="nav-admin-dashboard" onclick="toggleBranch('dashboard-panel')">
+                    <span><i class='bx bxs-dashboard'></i> Admin Dashboard</span>
+                </div>
+
+                <div class="branch-wrapper" id="wrapper-mongyong">
+                    <div class="branch-item" onclick="toggleBranch('mongyong')"><span><i class='bx bx-git-branch'></i> Mong Yong</span><i class='bx bx-chevron-down'></i></div>
+                    <div class="sub-menu" id="menu-mongyong">
+                        <div class="sub-menu-items-container">
+                            <div class="sub-item" onclick="showSubSection('mongyong', 'opening')">Opening Stock</div>
+                            <div class="sub-item" onclick="showSubSection('mongyong', 'purchase')">Purchase (In)</div>
+                            <div class="sub-item" onclick="showSubSection('mongyong', 'transferin')">Transfer (In)</div>
+                            <div class="sub-item" onclick="showSubSection('mongyong', 'sale')">Sale (Out)</div>
+                            <div class="sub-item" onclick="showSubSection('mongyong', 'transferout')">Transfer Out</div>
+                            <div class="sub-item" onclick="showSubSection('mongyong', 'foc')">FOC (Out)</div>
+                            <div class="sub-item" onclick="showSubSection('mongyong', 'damage')">Damage (Out)</div>
+                            <div class="sub-item" onclick="showSubSection('mongyong', 'closing')">Daily Closing</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="branch-wrapper" id="wrapper-monglar">
+                    <div class="branch-item" onclick="toggleBranch('monglar')"><span><i class='bx bx-git-branch'></i> Mong Lar</span><i class='bx bx-chevron-down'></i></div>
+                    <div class="sub-menu" id="menu-monglar">
+                        <div class="sub-menu-items-container">
+                            <div class="sub-item" onclick="showSubSection('monglar', 'opening')">Opening Stock</div>
+                            <div class="sub-item" onclick="showSubSection('monglar', 'purchase')">Purchase (In)</div>
+                            <div class="sub-item" onclick="showSubSection('monglar', 'transferin')">Transfer (In)</div>
+                            <div class="sub-item" onclick="showSubSection('monglar', 'sale')">Sale (Out)</div>
+                            <div class="sub-item" onclick="showSubSection('monglar', 'transferout')">Transfer Out</div>
+                            <div class="sub-item" onclick="showSubSection('monglar', 'foc')">FOC (Out)</div>
+                            <div class="sub-item" onclick="showSubSection('monglar', 'damage')">Damage (Out)</div>
+                            <div class="sub-item" onclick="showSubSection('monglar', 'closing')">Daily Closing</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="branch-wrapper" id="wrapper-mongpouk">
+                    <div class="branch-item" onclick="toggleBranch('mongpouk')"><span><i class='bx bx-git-branch'></i> Mong Pouk</span><i class='bx bx-chevron-down'></i></div>
+                    <div class="sub-menu" id="menu-mongpouk">
+                        <div class="sub-menu-items-container">
+                            <div class="sub-item" onclick="showSubSection('mongpouk', 'opening')">Opening Stock</div>
+                            <div class="sub-item" onclick="showSubSection('mongpouk', 'purchase')">Purchase (In)</div>
+                            <div class="sub-item" onclick="showSubSection('mongpouk', 'transferin')">Transfer (In)</div>
+                            <div class="sub-item" onclick="showSubSection('mongpouk', 'sale')">Sale (Out)</div>
+                            <div class="sub-item" onclick="showSubSection('mongpouk', 'transferout')">Transfer Out</div>
+                            <div class="sub-item" onclick="showSubSection('mongpouk', 'foc')">FOC (Out)</div>
+                            <div class="sub-item" onclick="showSubSection('mongpouk', 'damage')">Damage (Out)</div>
+                            <div class="sub-item" onclick="showSubSection('mongpouk', 'closing')">Daily Closing</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="branch-wrapper" id="wrapper-tachileik">
+                    <div class="branch-item" onclick="toggleBranch('tachileik')"><span><i class='bx bx-git-branch'></i> Tachileik</span><i class='bx bx-chevron-down'></i></div>
+                    <div class="sub-menu" id="menu-tachileik">
+                        <div class="sub-menu-items-container">
+                            <div class="sub-item" onclick="showSubSection('tachileik', 'opening')">Opening Stock</div>
+                            <div class="sub-item" onclick="showSubSection('tachileik', 'purchase')">Purchase (In)</div>
+                            <div class="sub-item" onclick="showSubSection('tachileik', 'transferin')">Transfer (In)</div>
+                            <div class="sub-item" onclick="showSubSection('tachileik', 'sale')">Sale (Out)</div>
+                            <div class="sub-item" onclick="showSubSection('tachileik', 'transferout')">Transfer Out</div>
+                            <div class="sub-item" onclick="showSubSection('tachileik', 'foc')">FOC (Out)</div>
+                            <div class="sub-item" onclick="showSubSection('tachileik', 'damage')">Damage (Out)</div>
+                            <div class="sub-item" onclick="showSubSection('tachileik', 'closing')">Daily Closing</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="branch-wrapper" id="wrapper-lashio">
+                    <div class="branch-item" onclick="toggleBranch('lashio')"><span><i class='bx bx-git-branch'></i> Lashio</span><i class='bx bx-chevron-down'></i></div>
+                    <div class="sub-menu" id="menu-lashio">
+                        <div class="sub-menu-items-container">
+                            <div class="sub-item" onclick="showSubSection('lashio', 'opening')">Opening Stock</div>
+                            <div class="sub-item" onclick="showSubSection('lashio', 'purchase')">Purchase (In)</div>
+                            <div class="sub-item" onclick="showSubSection('lashio', 'transferin')">Transfer (In)</div>
+                            <div class="sub-item" onclick="showSubSection('lashio', 'sale')">Sale (Out)</div>
+                            <div class="sub-item" onclick="showSubSection('lashio', 'transferout')">Transfer Out</div>
+                            <div class="sub-item" onclick="showSubSection('lashio', 'foc')">FOC (Out)</div>
+                            <div class="sub-item" onclick="showSubSection('lashio', 'damage')">Damage (Out)</div>
+                            <div class="sub-item" onclick="showSubSection('lashio', 'closing')">Daily Closing</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="branch-item" id="nav-monthly-report" style="border-top: 1px solid #334155; margin-top: 10px; background: #111827;" onclick="toggleBranch('monthly-panel')">
+                    <span style="color: var(--purple);"><i class='bx bxs-calendar-check'></i> Monthly Stock Report</span>
+                </div>
+
+            </nav>
+
+            <div class="sidebar-footer">
+                <button class="btn-logout" onclick="systemLogoutTrigger()"><i class='bx bx-log-out-circle'></i> Exit System</button>
+            </div>
+        </div>
+
+        <div class="main-content">
+            
+            <div id="dashboard-panel" class="view-panel">
+                <div class="page-header" style="margin-bottom: 20px;">
+                    <h2>Multi-Branch Analytics Dashboard</h2>
+                    <div class="form-group" style="flex-direction: row; align-items: center; gap: 10px;">
+                        <label style="white-space: nowrap; font-weight: bold; color: var(--text-dark);">Dashboard Date:</label>
+                        <input type="date" id="dash-filter-date" onchange="updateDashboardMetrics()">
+                    </div>
+                </div>
+
+                <h3 style="font-size: 15px; font-weight: bold; color: var(--dark-blue); margin-bottom: 12px; display: flex; align-items: center; gap: 8px;"><i class='bx bx-broadcast' style='color:var(--accent); font-size:20px;'></i> Live Branch Nodes Monitor (လက်ရှိ အကောင့်ဖွင့်ထားမှု အခြေအနေ)</h3>
+                <div class="status-container-box">
+                    <div class="status-pill" id="status-pill-admin"><span class="status-dot"></span> Admin Panel</div>
+                    <div class="status-pill" id="status-pill-mongyong"><span class="status-dot"></span> Mong Yong</div>
+                    <div class="status-pill" id="status-pill-monglar"><span class="status-dot"></span> Mong Lar</div>
+                    <div class="status-pill" id="status-pill-mongpouk"><span class="status-dot"></span> Mong Pouk</div>
+                    <div class="status-pill" id="status-pill-tachileik"><span class="status-dot"></span> Tachileik</div>
+                    <div class="status-pill" id="status-pill-lashio"><span class="status-dot"></span> Lashio</div>
+                </div>
+                
+                <div class="dashboard-grid">
+                    <div class="stat-card" style="border-top: 4px solid var(--accent);"><h4>Mong Yong SKUs</h4><p id="dash-my">0</p></div>
+                    <div class="stat-card" style="border-top: 4px solid var(--success);"><h4>Mong Lar SKUs</h4><p id="dash-ml">0</p></div>
+                    <div class="stat-card" style="border-top: 4px solid var(--warning);"><h4>Mong Pouk SKUs</h4><p id="dash-mp">0</p></div>
+                    <div class="stat-card" style="border-top: 4px solid var(--purple);"><h4>Tachileik SKUs</h4><p id="dash-tl">0</p></div>
+                    <div class="stat-card" style="border-top: 4px solid var(--teal);"><h4>Lashio SKUs</h4><p id="dash-ls">0</p></div>
+                </div>
+
+                <h3 style="font-size: 15px; font-weight: bold; color: var(--dark-blue); margin-bottom: 12px; display: flex; align-items: center; gap: 8px;"><i class='bx bx-list-ol' style='color:var(--accent); font-size:20px;'></i> Branch Performance Summary Matrix (တစ်ရုံးချင်းစီအလိုက် နေ့စဉ်ချုပ်)</h3>
+                <div class="table-container" style="margin-bottom: 30px;">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Branch Name</th>
+                                <th>Currency</th>
+                                <th>Active SKUs</th>
+                                <th>Gross Revenue (ရောင်းရငွေ)</th>
+                                <th>Cash Collected (လက်ငင်းရငွေ)</th>
+                                <th>Total Due (အကြွေးကျန်)</th>
+                            </tr>
+                        </thead>
+                        <tbody id="dash-summary-tbody"></tbody>
+                    </table>
+                </div>
+
+                <h3 style="font-size: 15px; font-weight: bold; color: var(--dark-blue); margin-bottom: 12px; display: flex; align-items: center; gap: 8px;"><i class='bx bx-shield-quarter' style='color:var(--danger); font-size:20px;'></i> System Users Login History Trail (အကောင့်ဝင်ရောက်မှု မှတ်တမ်းချုပ်)</h3>
+                <div class="table-container">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th style="background: #f8fafc; color:#1e293b;">Session Timestamp (ရက်စွဲနှင့် အချိန်)</th>
+                                <th style="background: #f8fafc; color:#1e293b;">Authorized Account (အသုံးပြုသူအမည်)</th>
+                                <th style="background: #f8fafc; color:#1e293b;">Assigned Role (အခွင့်အာဏာအဆင့်)</th>
+                                <th style="background: #f8fafc; color:#1e293b;">Access Node / Activity</th>
+                                <th style="background: #f8fafc; color:#1e293b;">Security Gate Status</th>
+                            </tr>
+                        </thead>
+                        <tbody id="admin-login-history-tbody">
+                            <tr><td colspan="5" style="text-align:center; color: var(--text-muted);">No login sessions registered yet.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div id="workspace-panel" class="view-panel">
+                <div class="page-header">
+                    <h2><span id="current-branch-title">Branch</span> <span id="current-section-title">Section</span></h2>
+                    <div id="top-export-btn-zone"></div>
+                </div>
+
+                <div id="financial-summary-zone" class="finance-grid" style="display:none;"></div>
+                <div id="ui-control-zone"></div>
+                <div id="filter-control-zone" class="filter-container" style="display:none;"></div>
+
+                <div class="table-container">
+                    <table id="data-table">
+                        <thead id="table-head"></thead>
+                        <tbody id="table-body"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div id="monthly-panel" class="view-panel">
+                <div class="page-header">
+                    <h2><i class='bx bxs-calendar-check'></i> Monthly Stock Balance Consolidation</h2>
+                    <button class="btn-success" onclick="exportMonthlyReport()"><i class='bx bx-download'></i> Export Monthly Report</button>
+                </div>
+                
+                <div class="action-container">
+                    <div class="form-group" id="monthly-branch-select-group">
+                        <label>Select Branch (ရုံးခွဲရွေးရန်)</label>
+                        <select id="m-filter-branch" onchange="renderMonthlyConsolidation()">
+                            <option value="mongyong">Mong Yong</option>
+                            <option value="monglar">Mong Lar</option>
+                            <option value="mongpouk">Mong Pouk</option>
+                            <option value="tachileik">Tachileik</option>
+                            <option value="lashio">Lashio</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>Select Month (လချုပ်ချုပ်မည့်လ)</label>
+                        <input type="month" id="m-filter-month" onchange="renderMonthlyConsolidation()">
+                    </div>
+                </div>
+
+                <div class="table-container" style="overflow-x: auto;">
+                    <table id="monthly-data-table">
+                        <thead>
+                            <tr>
+                                <th>Item Code</th>
+                                <th>Item Name</th>
+                                <th>Opening Balance</th>
+                                <th>Purchase(+)</th>
+                                <th>Trans-In(+)</th>
+                                <th>Sale(-)</th>
+                                <th>Trans-Out(-)</th>
+                                <th>FOC(-)</th>
+                                <th>Damage(-)</th>
+                                <th>Closing Balance (Box/Pk/Pcs)</th>
+                                <th>Total (Pcs)</th>
+                            </tr>
+                        </thead>
+                        <tbody id="monthly-table-body"></tbody>
+                    </table>
+                </div>
+
+                <div class="audit-wrapper" id="admin-audit-box">
+                    <div class="audit-header"><i class='bx bx-history' style="color: var(--accent); font-size: 20px;"></i> System Action Audit History Logs (Admin Only)</div>
+                    <div class="table-container" style="max-height: 220px; overflow-y: auto; margin-bottom: 0;">
+                        <table style="font-size: 13px;">
+                            <thead>
+                                <tr style="position: sticky; top: 0; z-index: 10;">
+                                    <th style="background:#e2e8f0;">Date & Time</th>
+                                    <th style="background:#e2e8f0;">Operator</th>
+                                    <th style="background:#e2e8f0;">Branch Affected</th>
+                                    <th style="background:#e2e8f0;">Category</th>
+                                    <th style="background:#e2e8f0;">Action / Description Details</th>
+                                </tr>
+                            </thead>
+                            <tbody id="audit-logs-tbody">
+                                <tr><td colspan="5" style="text-align:center; color: var(--text-muted);">No system interaction logs recorded yet.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+    </div>
+
+    <script>
+        let currentUserSession = { username: "", role: "" };
+        let systemAuditTrails = [];
+        let systemLoginRecords = []; 
+        
+        // Tracking which accounts are currently active in system session
+        let activeSystemAccounts = {
+            admin: false,
+            mongyong: false,
+            monglar: false,
+            mongpouk: false,
+            tachileik: false,
+            lashio: false
+        };
+
+        const userAccounts = {
+            "admin": { pass: "admin123", role: "admin" },
+            "mongyong": { pass: "my123", role: "mongyong" },
+            "monglar": { pass: "ml123", role: "monglar" },
+            "mongpouk": { pass: "mp123", role: "mongpouk" },
+            "tachileik": { pass: "tl123", role: "tachileik" },
+            "lashio": { pass: "ls123", role: "lashio" }
+        };
+
+        const branchCurrencyMapping = {
+            mongyong: { symbol: "¥", text: "CNY" },
+            monglar: { symbol: "¥", text: "CNY" },
+            mongpouk: { symbol: "¥", text: "CNY" },
+            tachileik: { symbol: "฿", text: "THB" },
+            lashio: { symbol: "Ks", text: "MMK" }
+        };
+
+        const branchList = [
+            { id: 'mongyong', name: 'Mong Yong' },
+            { id: 'monglar', name: 'Mong Lar' },
+            { id: 'mongpouk', name: 'Mong Pouk' },
+            { id: 'tachileik', name: 'Tachileik' },
+            { id: 'lashio', name: 'Lashio' }
+        ];
+
+        let db = {
+            mongyong: { opening: [], purchase: [], transferin: [], sale: [], transferout: [], foc: [], damage: [] },
+            monglar: { opening: [], purchase: [], transferin: [], sale: [], transferout: [], foc: [], damage: [] },
+            mongpouk: { opening: [], purchase: [], transferin: [], sale: [], transferout: [], foc: [], damage: [] },
+            tachileik: { opening: [], purchase: [], transferin: [], sale: [], transferout: [], foc: [], damage: [] },
+            lashio: { opening: [], purchase: [], transferin: [], sale: [], transferout: [], foc: [], damage: [] }
+        };
+
+        let currentBranch = '';
+        let currentSection = '';
+        let filterStartDate = '';
+        let filterEndDate = '';
+
+        window.onload = function() {
+            const today = new Date();
+            const year = today.getFullYear();
+            const month = String(today.getMonth() + 1).padStart(2, '0');
+            const day = String(today.getDate()).padStart(2, '0');
+            
+            document.getElementById('m-filter-month').value = `${year}-${month}`;
+            document.getElementById('dash-filter-date').value = `${year}-${month}-${day}`;
+        }
+
+        function registerLoginSessionLog(user, role) {
+            const now = new Date();
+            const timeStampStr = now.toLocaleDateString() + " " + now.toLocaleTimeString();
+            
+            systemLoginRecords.unshift({
+                timestamp: timeStampStr,
+                username: user.toUpperCase(),
+                role: role === 'admin' ? "System Admin" : `${user.toUpperCase()} Staff`,
+                node: role === 'admin' ? "Full Database Console" : `${user.toUpperCase()} Workspace Node`,
+                status: "GRANTED"
+            });
+        }
+
+        function renderLoginHistoryTable() {
+            const tbody = document.getElementById('admin-login-history-tbody');
+            if (!tbody) return;
+
+            if (systemLoginRecords.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color: var(--text-muted);">No login sessions registered yet.</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = systemLoginRecords.map(log => `
+                <tr>
+                    <td style="font-family: monospace; color: #475569;">${log.timestamp}</td>
+                    <td><strong><i class='bx bx-user-circle' style='color:var(--accent); font-size:16px; vertical-align:middle;'></i> ${log.username}</strong></td>
+                    <td><span style="font-size:12px; font-weight:600; color:#475569;">${log.role}</span></td>
+                    <td style="color:var(--text-dark); font-size:13px;">${log.node}</td>
+                    <td><span style="background:#d1fae5; color:#065f46; font-size:11px; padding:2px 8px; border-radius:12px; font-weight:bold;"><i class='bx bx-check-shield'></i> ${log.status}</span></td>
+                </tr>
+            `).join('');
+        }
+
+        // Updates the HTML live status indicator pills based on active state array
+        function refreshLiveStatusIndicatorDots() {
+            Object.keys(activeSystemAccounts).forEach(acc => {
+                const pill = document.getElementById(`status-pill-${acc}`);
+                if (pill) {
+                    if (activeSystemAccounts[acc] === true) {
+                        pill.classList.add('active');
+                    } else {
+                        pill.classList.remove('active');
+                    }
+                }
+            });
+        }
+
+        function validateSystemLogin() {
+            const user = document.getElementById('login-user').value.trim().toLowerCase();
+            const pass = document.getElementById('login-pass').value;
+            const errBox = document.getElementById('login-error');
+
+            if (userAccounts[user] && userAccounts[user].pass === pass) {
+                errBox.style.display = 'none';
+                currentUserSession.username = user;
+                currentUserSession.role = userAccounts[user].role;
+
+                document.getElementById('session-user-title').innerText = user.toUpperCase();
+                document.getElementById('login-screen').style.display = 'none';
+                document.getElementById('main-system').classList.add('authenticated');
+                
+                // Track Login Session and Flip Active Status Dot to Green
+                activeSystemAccounts[user] = true;
+                registerLoginSessionLog(user, currentUserSession.role);
+                pushSystemAuditLog("SYSTEM", "User Login", `Account authenticated successfully.`);
+                
+                document.getElementById('login-user').value = '';
+                document.getElementById('login-pass').value = '';
+                
+                configureSidebarVisibilityMatrix();
+            } else {
+                errBox.style.display = 'block';
+            }
+        }
+
+        function configureSidebarVisibilityMatrix() {
+            const role = currentUserSession.role;
+            
+            document.querySelectorAll('.branch-wrapper').forEach(el => el.style.display = 'none');
+            document.getElementById('nav-admin-dashboard').style.display = 'none';
+            document.getElementById('monthly-branch-select-group').style.display = 'none';
+
+            document.getElementById('workspace-panel').classList.remove('active');
+            document.getElementById('dashboard-panel').classList.remove('active');
+            document.getElementById('monthly-panel').classList.remove('active');
+            document.querySelectorAll('.branch-item').forEach(el => el.classList.remove('active'));
+
+            if (role === 'admin') {
+                document.querySelectorAll('.branch-wrapper').forEach(el => el.style.display = 'block');
+                document.getElementById('nav-admin-dashboard').style.display = 'flex';
+                document.getElementById('monthly-branch-select-group').style.display = 'flex';
+                
+                document.getElementById('dashboard-panel').classList.add('active');
+                document.getElementById('nav-admin-dashboard').classList.add('active');
+                updateDashboardMetrics();
+            } else {
+                const allowedWrapper = document.getElementById(`wrapper-${role}`);
+                if (allowedWrapper) {
+                    allowedWrapper.style.display = 'block';
+                }
+                document.getElementById('m-filter-branch').value = role;
+                currentBranch = role;
+                toggleBranch(role);
+            }
+        }
+
+        function systemLogoutTrigger() {
+            if (confirm("Are you sure you want to exit the system layout session?")) {
+                const loggingOutUser = currentUserSession.username;
+                
+                pushSystemAuditLog("SYSTEM", "User Logout", `Account session terminated.`);
+                
+                // Flip Active Status Dot to Grey upon leaving layout console
+                if (loggingOutUser && activeSystemAccounts.hasOwnProperty(loggingOutUser)) {
+                    activeSystemAccounts[loggingOutUser] = false;
+                }
+
+                currentUserSession = { username: "", role: "" };
+                document.getElementById('main-system').classList.remove('authenticated');
+                document.getElementById('login-screen').style.display = 'flex';
+            }
+        }
+
+        document.addEventListener('keypress', function (e) {
+            if (e.key === 'Enter' && document.getElementById('main-system').className !== 'authenticated') {
+                validateSystemLogin();
+            }
+        });
+
+        function pushSystemAuditLog(branch, category, detail) {
+            const now = new Date();
+            const timeStr = now.toLocaleDateString() + " " + now.toLocaleTimeString();
+            const operator = currentUserSession.username ? currentUserSession.username.toUpperCase() : "GUEST";
+            
+            systemAuditTrails.unshift({
+                timestamp: timeStr,
+                operator: operator,
+                branch: branch.toUpperCase(),
+                category: category,
+                detail: detail
+            });
+            renderAuditLogsTable();
+        }
+
+        function renderAuditLogsTable() {
+            const tbody = document.getElementById('audit-logs-tbody');
+            if(!tbody) return;
+            if(systemAuditTrails.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color: var(--text-muted);">No system interaction logs recorded.</td></tr>`;
+                return;
+            }
+            tbody.innerHTML = systemAuditTrails.map(log => `
+                <tr>
+                    <td style="color:#64748b; font-family: monospace;">${log.timestamp}</td>
+                    <td><span style="background:#e0f2fe; color:#0369a1; padding:2px 6px; border-radius:4px; font-weight:600; font-size:11px;">${log.operator}</span></td>
+                    <td style="font-weight:600;">${log.branch}</td>
+                    <td style="text-transform:uppercase; font-size:12px; color:#475569;">${log.category}</td>
+                    <td style="color:#0f172a;">${log.detail}</td>
+                </tr>
+            `).join('');
+        }
+
+        function toggleBranch(panelId) {
+            if (currentUserSession.role !== 'admin') {
+                if (panelId !== currentUserSession.role && panelId !== 'monthly-panel') {
+                    return;
+                }
+            }
+
+            document.querySelectorAll('.branch-item').forEach(el => el.classList.remove('active'));
+            document.querySelectorAll('.sub-menu').forEach(el => el.classList.remove('open'));
+            
+            document.getElementById('workspace-panel').classList.remove('active');
+            document.getElementById('dashboard-panel').classList.remove('active');
+            document.getElementById('monthly-panel').classList.remove('active');
+            
+            if (panelId === 'dashboard-panel') {
+                document.getElementById('dashboard-panel').classList.add('active');
+                event.currentTarget.classList.add('active');
+                updateDashboardMetrics();
+            } else if (panelId === 'monthly-panel') {
+                document.getElementById('monthly-panel').classList.add('active');
+                document.getElementById('nav-monthly-report').classList.add('active');
+                
+                const auditBox = document.getElementById('admin-audit-box');
+                if (currentUserSession.role === 'admin') {
+                    auditBox.style.display = 'block';
+                    renderAuditLogsTable();
+                } else {
+                    auditBox.style.display = 'none';
+                    document.getElementById('m-filter-branch').value = currentUserSession.role;
+                }
+                
+                renderMonthlyConsolidation();
+            } else {
+                const subMenu = document.getElementById('menu-' + panelId);
+                if (subMenu) subMenu.classList.add('open');
+                
+                const parentWrapper = document.getElementById(`wrapper-${panelId}`);
+                if(parentWrapper) {
+                    const mainItem = parentWrapper.querySelector('.branch-item');
+                    if(mainItem) mainItem.classList.add('active');
+                }
+            }
+        }
+
+        function showSubSection(branch, section) {
+            if (currentUserSession.role !== 'admin' && currentUserSession.role !== branch) {
+                alert("Security Violation: Access denied to this branch data node.");
+                systemLogoutTrigger();
+                return;
+            }
+
+            currentBranch = branch;
+            currentSection = section;
+            filterStartDate = ''; 
+            filterEndDate = '';
+
+            document.querySelectorAll('.sub-item').forEach(el => el.classList.remove('active'));
+            event.currentTarget.classList.add('active');
+            document.getElementById('workspace-panel').classList.add('active');
+
+            document.getElementById('current-branch-title').innerText = branch.toUpperCase();
+            document.getElementById('current-section-title').innerText = section.replace('in', ' (In)').replace('out', ' (Out)').toUpperCase();
+
+            buildInterface();
+        }
+
+        function isWriteAllowed() {
+            return currentUserSession.role === 'admin' || currentUserSession.role === currentBranch;
+        }
+
+        function isDeleteAllowed() {
+            return currentUserSession.role === 'admin';
+        }
+
+        function convertPcsToPackageText(totalPcs, formatRule) {
+            let pBox = formatRule.boxRule || 1;
+            let pPk = formatRule.pkRule || 1;
+
+            let isNegative = totalPcs < 0;
+            let absPcs = Math.abs(totalPcs);
+
+            let boxes = Math.floor(absPcs / (pBox * pPk));
+            let remAfterBoxes = absPcs % (pBox * pPk);
+            let pks = Math.floor(remAfterBoxes / pPk);
+            let pcs = remAfterBoxes % pPk;
+
+            let sign = isNegative ? "-" : "";
+            return `${sign}${boxes} Box, ${pks} Pk, ${pcs} Pcs`;
+        }
+
+        function togglePaymentFields() {
+            const payType = document.getElementById('inp-sale-paytype').value;
+            const blockZone = document.getElementById('credit-calculation-zone');
+            if(payType === 'credit') {
+                blockZone.style.display = 'flex';
+            } else {
+                blockZone.style.display = 'none';
+                if(document.getElementById('inp-sale-paid')) document.getElementById('inp-sale-paid').value = "0";
+            }
+        }
+
+        function buildInterface() {
+            const controlZone = document.getElementById('ui-control-zone');
+            const topBtnZone = document.getElementById('top-export-btn-zone');
+            const filterZone = document.getElementById('filter-control-zone');
+            const financeZone = document.getElementById('financial-summary-zone');
+            
+            controlZone.innerHTML = '';
+            topBtnZone.innerHTML = '';
+            filterZone.innerHTML = '';
+            filterZone.style.display = 'none';
+            financeZone.innerHTML = '';
+            financeZone.style.display = 'none';
+
+            const todayISO = new Date().toISOString().split('T')[0];
+            const currSymbol = branchCurrencyMapping[currentBranch]?.symbol || "Ks";
+
+            if (currentSection !== 'opening' && currentSection !== 'closing') {
+                filterZone.style.display = 'flex';
+                filterZone.innerHTML = `
+                    <div class="form-group"><label><i class='bx bx-filter-alt'></i> From Date</label><input type="date" id="f-start" value="${filterStartDate}"></div>
+                    <div class="form-group"><label>To Date</label><input type="date" id="f-end" value="${filterEndDate}"></div>
+                    <button class="btn-primary" onclick="applyDateFilters()"><i class='bx bx-search'></i> Filter logs</button>
+                    <button class="btn-secondary" onclick="resetDateFilters()">Reset</button>
+                `;
+            }
+
+            const unitInputsHtml = `
+                <div class="form-group"><label style="color:var(--accent)">1 Box ပါဝင်မှု (Pk)</label><input type="number" id="inp-rule-box" class="input-packing-rule" value="12"></div>
+                <div class="form-group"><label style="color:var(--accent)">1 Pk ပါဝင်မှု (Pcs)</label><input type="number" id="inp-rule-pk" class="input-packing-rule" value="10"></div>
+                <div class="form-group"><label>Box (ဖာ)</label><input type="number" id="inp-qty-box" class="input-qty" value="0"></div>
+                <div class="form-group"><label>Pk (ထုပ်)</label><input type="number" id="inp-qty-pk" class="input-qty" value="0"></div>
+                <div class="form-group"><label>Pcs (ခု)</label><input type="number" id="inp-qty-pcs" class="input-qty" value="0"></div>
+            `;
+
+            if (currentSection === 'opening') {
+                controlZone.innerHTML = `
+                    <div class="action-container">
+                        <div class="form-group"><label>Date</label><input type="date" id="inp-date" value="${todayISO}" required></div>
+                        <div class="form-group"><label>Item Code</label><input type="text" id="inp-code" required></div>
+                        <div class="form-group"><label>Item Name</label><input type="text" id="inp-name" required></div>
+                        ${unitInputsHtml}
+                        <div class="form-group"><label>Remark</label><input type="text" id="inp-remark" placeholder="မှတ်ချက်..."></div>
+                        <button class="btn-primary" onclick="submitManualEntry()"><i class='bx bx-plus'></i> Add Item</button>
+                    </div>`;
+                topBtnZone.innerHTML = `<button class="btn-success" onclick="exportTableData()"><i class='bx bx-download'></i> Export Opening</button>`;
+            } else if (currentSection === 'closing') {
+                filterZone.style.display = 'flex';
+                filterZone.innerHTML = `
+                    <div class="form-group"><label><i class='bx bx-calendar'></i> Filter View by Specific Date</label><input type="date" id="f-closing-date" value="${filterStartDate || todayISO}" onchange="applyClosingDateFilter(this.value)"></div>
+                `;
+                topBtnZone.innerHTML = `<button class="btn-success" onclick="exportTableData()"><i class='bx bx-download'></i> Export Closing Report</button>`;
+            } else if (currentSection === 'transferout') {
+                let optionsHtml = branchList.filter(b => b.id !== currentBranch).map(b => `<option value="${b.id}">${b.name}</option>`).join('');
+                controlZone.innerHTML = `
+                    <div class="action-container">
+                        <div class="form-group"><label>Date</label><input type="date" id="inp-date" value="${todayISO}" required></div>
+                        <div class="form-group"><label>Item Code</label><input type="text" id="inp-code" oninput="resolveItemNameLinkage()" placeholder="Enter code..." required></div>
+                        <div class="form-group"><label>Item Name</label><input type="text" id="inp-name" placeholder="Item Name"></div>
+                        ${unitInputsHtml}
+                        <div class="form-group"><label>To Branch</label><select id="target-branch">${optionsHtml}</select></div>
+                        <div class="form-group"><label>Remark</label><input type="text" id="inp-remark" placeholder="မှတ်ချက်..."></div>
+                        <button class="btn-primary" style="background-color: var(--warning);" onclick="submitTransferOutEntry()"><i class='bx bx-transfer-alt'></i> Sync Transfer</button>
+                    </div>`;
+                topBtnZone.innerHTML = `<button class="btn-success" onclick="exportTableData()"><i class='bx bx-download'></i> Export Data</button>`;
+            } else if (currentSection === 'sale') {
+                financeZone.style.display = 'grid';
+                renderFinancialDashboards(todayISO);
+
+                controlZone.innerHTML = `
+                    <div class="action-container" style="border-top:3px solid var(--teal)">
+                        <div class="form-group"><label>Date</label><input type="date" id="inp-date" value="${todayISO}" onchange="renderFinancialDashboards(this.value)" required></div>
+                        <div class="form-group"><label>Item Code</label><input type="text" id="inp-code" oninput="resolveItemNameLinkage()" placeholder="Enter code..." required></div>
+                        <div class="form-group"><label>Item Name</label><input type="text" id="inp-name" placeholder="Item Name"></div>
+                        ${unitInputsHtml}
+                        
+                        <div class="form-group">
+                            <label style="color:var(--purple)">စျေးနှုန်းအမျိုးအစား</label>
+                            <select id="inp-price-mode">
+                                <option value="pcs">တစ်ခုချင်းစျေး (Per Pcs)</option>
+                                <option value="box">တစ်ဖာချင်းစျေး (Per Box)</option>
+                            </select>
+                        </div>
+                        <div class="form-group"><label style="color:var(--teal)">သတ်မှတ်စျေးနှုန်း (${currSymbol})</label><input type="number" id="inp-sale-price" class="input-finance" value="0"></div>
+                        
+                        <div class="form-group">
+                            <label style="color:var(--teal)">ရှင်းလင်းမှုပုံစံ</label>
+                            <select id="inp-sale-paytype" onchange="togglePaymentFields()">
+                                <option value="cash">လက်ငင်းရှင်း (Paid)</option>
+                                <option value="credit">အကြွေး (Credit / Due)</option>
+                            </select>
+                        </div>
+                        
+                        <div id="credit-calculation-zone" style="display:none; gap:12px;">
+                            <div class="form-group"><label style="color:var(--danger)">လက်ငင်းရှင်းငွေ (${currSymbol})</label><input type="number" id="inp-sale-paid" class="input-finance" value="0"></div>
+                        </div>
+
+                        <div class="form-group">
+                            <label style="color:var(--teal)">ငွေပေးလမ်းကြောင်း</label>
+                            <select id="inp-sale-channel">
+                                <option value="Cash">Cash (ငွေသား)</option>
+                                <option value="KPay">KPay</option>
+                                <option value="Bank">Bank Transfer</option>
+                            </select>
+                        </div>
+
+                        <div class="form-group"><label>Remark</label><input type="text" id="inp-remark" placeholder="ဝယ်သူအမည်/မှတ်ချက်..."></div>
+                        <button class="btn-primary" style="background:var(--teal);" onclick="submitSalesTransaction()"><i class='bx bx-cart-add'></i> Record Invoice</button>
+                    </div>`;
+                topBtnZone.innerHTML = `<button class="btn-success" onclick="exportTableData()"><i class='bx bx-download'></i> Export Sales Report</button>`;
+            } else {
+                controlZone.innerHTML = `
+                    <div class="action-container">
+                        <div class="form-group"><label>Date</label><input type="date" id="inp-date" value="${todayISO}" required></div>
+                        <div class="form-group"><label>Item Code</label><input type="text" id="inp-code" oninput="resolveItemNameLinkage()" placeholder="Enter code..." required></div>
+                        <div class="form-group"><label>Item Name</label><input type="text" id="inp-name" placeholder="Item Name"></div>
+                        ${unitInputsHtml}
+                        <div class="form-group"><label>Remark</label><input type="text" id="inp-remark" placeholder="မှတ်ချက်..."></div>
+                        <button class="btn-primary" onclick="submitManualEntry()"><i class='bx bx-check-circle'></i> Record Ledger</button>
+                    </div>`;
+                topBtnZone.innerHTML = `<button class="btn-success" onclick="exportTableData()"><i class='bx bx-download'></i> Export Data</button>`;
+            }
+            renderTableData();
+        }
+
+        function renderFinancialDashboards(selectedDate) {
+            const financeZone = document.getElementById('financial-summary-zone');
+            if(!financeZone || currentSection !== 'sale') return;
+            
+            const symbol = branchCurrencyMapping[currentBranch]?.symbol || "Ks";
+            const targetDate = selectedDate || new Date().toISOString().split('T')[0];
+
+            let daySales = db[currentBranch].sale.filter(x => x.timestamp === targetDate && !x.isVoided);
+
+            let totalGross = daySales.reduce((a, b) => a + (b.revenueMetrics?.totalGrossRevenue || 0), 0);
+            let totalCashCollected = daySales.reduce((a, b) => a + (b.revenueMetrics?.cashReceived || 0), 0);
+            let totalKpayCollected = daySales.reduce((a, b) => a + (b.revenueMetrics?.kpayReceived || 0), 0);
+            let totalBankCollected = daySales.reduce((a, b) => a + (b.revenueMetrics?.bankReceived || 0), 0);
+            let totalDue = daySales.reduce((a, b) => a + (b.revenueMetrics?.dueBalance || 0), 0);
+
+            financeZone.innerHTML = `
+                <div class="finance-card"><h5>စုစုပေါင်း ရောင်းရငွေ (${targetDate})</h5><p style="color:var(--accent)">${totalGross.toLocaleString()} ${symbol}</p></div>
+                <div class="finance-card f-cash"><h5>ငွေသား လက်ခံရရှိမှု (Cash)</h5><p style="color:var(--success)">${totalCashCollected.toLocaleString()} ${symbol}</p></div>
+                <div class="finance-card f-kpay"><h5>KPay လက်ခံရရှိမှု</h5><p style="color:var(--warning)">${totalKpayCollected.toLocaleString()} ${symbol}</p></div>
+                <div class="finance-card f-bank"><h5>Bank လွှဲပြောင်းရရှိမှု</h5><p style="color:var(--purple)">${totalBankCollected.toLocaleString()} ${symbol}</p></div>
+                <div class="finance-card f-due"><h5>စုစုပေါင်း အကြွေးကျန် (Due)</h5><p style="color:var(--danger)">${totalDue.toLocaleString()} ${symbol}</p></div>
+            `;
+        }
+
+        function applyDateFilters() {
+            filterStartDate = document.getElementById('f-start').value;
+            filterEndDate = document.getElementById('f-end').value;
+            renderTableData();
+        }
+
+        function resetDateFilters() {
+            filterStartDate = '';
+            filterEndDate = '';
+            document.getElementById('f-start').value = '';
+            document.getElementById('f-end').value = '';
+            renderTableData();
+        }
+
+        function applyClosingDateFilter(val) {
+            filterStartDate = val;
+            renderTableData();
+        }
+
+        function resolveItemNameLinkage() {
+            const code = document.getElementById('inp-code').value.trim();
+            const targetNameField = document.getElementById('inp-name');
+            const match = db[currentBranch].opening.find(i => i.code === code);
+            if (match) {
+                targetNameField.value = match.name;
+                if(document.getElementById('inp-rule-box')) document.getElementById('inp-rule-box').value = match.boxRule;
+                if(document.getElementById('inp-rule-pk')) document.getElementById('inp-rule-pk').value = match.pkRule;
+            }
+        }
+
+        function calculateTotalPcsFromUi() {
+            let boxRule = parseInt(document.getElementById('inp-rule-box').value) || 1;
+            let pkRule = parseInt(document.getElementById('inp-rule-pk').value) || 1;
+
+            let bQty = parseInt(document.getElementById('inp-qty-box').value) || 0;
+            let pQty = parseInt(document.getElementById('inp-qty-pk').value) || 0;
+            let pcsQty = parseInt(document.getElementById('inp-qty-pcs').value) || 0;
+
+            let totalPcs = (bQty * boxRule * pkRule) + (pQty * pkRule) + pcsQty;
+            return { totalPcs, boxRule, pkRule, bQty, pQty, pcsQty };
+        }
+
+        function submitManualEntry() {
+            if (!isWriteAllowed()) { alert("Access Denied."); return; }
+            const dateInput = document.getElementById('inp-date').value;
+            const code = document.getElementById('inp-code').value.trim();
+            const name = document.getElementById('inp-name').value.trim();
+            const remark = document.getElementById('inp-remark').value.trim() || "-";
+
+            if (!dateInput || !code || !name) { alert("Please complete inputs correctly."); return; }
+
+            const u = calculateTotalPcsFromUi();
+            if(u.totalPcs <= 0) { alert("Please enter quantities greater than 0."); return; }
+
+            db[currentBranch][currentSection].push({ 
+                id: Date.now() + Math.random(),
+                timestamp: dateInput, 
+                code, 
+                name, 
+                qty: u.totalPcs,
+                boxRule: u.boxRule,
+                pkRule: u.pkRule,
+                breakdownText: `${u.bQty} Box, ${u.pQty} Pk, ${u.pcsQty} Pcs`,
+                isVoided: false,
+                remark
+            });
+            
+            pushSystemAuditLog(currentBranch, `ADD_ENTRY (${currentSection})`, `Added SKU: ${code} (${name}), Quantities: ${u.breakdownText}`);
+            buildInterface();
+        }
+
+        function submitSalesTransaction() {
+            if (!isWriteAllowed()) { alert("Access Denied."); return; }
+            const dateInput = document.getElementById('inp-date').value;
+            const code = document.getElementById('inp-code').value.trim();
+            const name = document.getElementById('inp-name').value.trim();
+            const remark = document.getElementById('inp-remark').value.trim() || "-";
+
+            const priceMode = document.getElementById('inp-price-mode').value;
+            const rateEntered = parseFloat(document.getElementById('inp-sale-price').value) || 0;
+            const paymentType = document.getElementById('inp-sale-paytype').value;
+            const channel = document.getElementById('inp-sale-channel').value;
+            let paidInput = parseFloat(document.getElementById('inp-sale-paid').value) || 0;
+
+            if (!dateInput || !code || !name) { alert("Please complete form properly."); return; }
+
+            const u = calculateTotalPcsFromUi();
+            if(u.totalPcs <= 0) { alert("Quantities must be greater than zero."); return; }
+
+            let derivedUnitPricePerPiece = 0;
+            if(priceMode === 'pcs') {
+                derivedUnitPricePerPiece = rateEntered;
+            } else {
+                let totalPcsInOneBox = u.boxRule * u.pkRule;
+                derivedUnitPricePerPiece = rateEntered / totalPcsInOneBox;
+            }
+
+            let totalGrossRevenue = derivedUnitPricePerPiece * u.totalPcs; 
+            let cashReceived = 0, kpayReceived = 0, bankReceived = 0, dueBalance = 0;
+
+            if (paymentType === 'cash') {
+                dueBalance = 0;
+                if(channel === 'Cash') cashReceived = totalGrossRevenue;
+                if(channel === 'KPay') kpayReceived = totalGrossRevenue;
+                if(channel === 'Bank') bankReceived = totalGrossRevenue;
+            } else {
+                if(paidInput > totalGrossRevenue) {
+                    alert("Paid amount cannot exceed total gross invoice amount."); return;
+                }
+                dueBalance = totalGrossRevenue - paidInput;
+                if(channel === 'Cash') cashReceived = paidInput;
+                if(channel === 'KPay') kpayReceived = paidInput;
+                if(channel === 'Bank') bankReceived = paidInput;
+            }
+
+            db[currentBranch].sale.push({
+                id: Date.now() + Math.random(),
+                timestamp: dateInput,
+                code,
+                name,
+                qty: u.totalPcs,
+                boxRule: u.boxRule,
+                pkRule: u.pkRule,
+                breakdownText: `${u.bQty} Box, ${u.pQty} Pk, ${u.pcsQty} Pcs`,
+                paymentType,
+                paymentChannel: channel,
+                priceMethodology: priceMode === 'box' ? `Box Rate (${rateEntered})` : `Pcs Rate (${rateEntered})`,
+                isVoided: false,
+                revenueMetrics: {
+                    unitPrice: derivedUnitPricePerPiece,
+                    totalGrossRevenue,
+                    cashReceived,
+                    kpayReceived,
+                    bankReceived,
+                    dueBalance
+                },
+                remark
+            });
+
+            pushSystemAuditLog(currentBranch, "SALE_INVOICE", `Sold SKU ${code}, Gross Total Rev: ${totalGrossRevenue.toFixed(2)}`);
+            buildInterface();
+        }
+
+        function submitTransferOutEntry() {
+            if (!isWriteAllowed()) { alert("Access Denied."); return; }
+            const dateInput = document.getElementById('inp-date').value;
+            const code = document.getElementById('inp-code').value.trim();
+            const name = document.getElementById('inp-name').value.trim();
+            const targetBranchId = document.getElementById('target-branch').value;
+            const remarkInput = document.getElementById('inp-remark').value.trim();
+
+            if (!dateInput || !code || !name) { alert("Please complete inputs correctly."); return; }
+
+            const u = calculateTotalPcsFromUi();
+            if(u.totalPcs <= 0) { alert("Please enter quantities validly."); return; }
+
+            executeCoreTransfer(dateInput, code, name, u, targetBranchId, remarkInput);
+            pushSystemAuditLog(currentBranch, "TRANSFER_OUT", `Dispatched SKU: ${code} to ${targetBranchId.toUpperCase()}`);
+            alert(`Successfully Transferred!`);
+            buildInterface();
+        }
+
+        function executeCoreTransfer(date, code, name, unitObj, targetBranchId, remark) {
+            const transferId = Date.now() + Math.random(); 
+            const currentBranchName = branchList.find(b => b.id === currentBranch).name;
+            const targetBranchName = branchList.find(b => b.id === targetBranchId).name;
+
+            db[currentBranch].transferout.push({
+                id: transferId,
+                linkedId: transferId,
+                targetBranch: targetBranchId,
+                timestamp: date,
+                code,
+                name,
+                qty: unitObj.totalPcs,
+                boxRule: unitObj.boxRule,
+                pkRule: unitObj.pkRule,
+                breakdownText: unitObj.breakdownText,
+                isVoided: false,
+                remark: remark ? `${remark} (To ${targetBranchName})` : `Transferred to ${targetBranchName}`
+            });
+
+            const targetOpeningCheck = db[targetBranchId].opening.find(i => i.code === code);
+            if(!targetOpeningCheck) {
+                db[targetBranchId].opening.push({ 
+                    timestamp: date, code, name, qty: 0, 
+                    boxRule: unitObj.boxRule, pkRule: unitObj.pkRule,
+                    breakdownText: "0 Box, 0 Pk, 0 Pcs", isVoided: false, remark: `Auto-Created via Transfer` 
+                });
+            }
+
+            db[targetBranchId].transferin.push({
+                id: transferId,
+                linkedId: transferId,
+                originBranch: currentBranch,
+                timestamp: date,
+                code,
+                name,
+                qty: unitObj.totalPcs,
+                boxRule: unitObj.boxRule,
+                pkRule: unitObj.pkRule,
+                breakdownText: unitObj.breakdownText,
+                isVoided: false,
+                remark: `Auto-Received from ${currentBranchName}`
+            });
+        }
+
+        function staffFlagVoidAction(index) {
+            if (!isWriteAllowed()) { alert("Access Denied."); return; }
+            const selectedItem = db[currentBranch][currentSection][index];
+            
+            if(confirm(`ဒီစာရင်းကို မှားယွင်းစာရင်း (Void Entry) အဖြစ် သတ်မှတ်ရန် သေချာပါသလား?\n\n[SKU: ${selectedItem.code} - ${selectedItem.name}]`)) {
+                
+                selectedItem.isVoided = true;
+                selectedItem.remark = "[VOID - စာရင်းမှား] " + selectedItem.remark;
+
+                if (selectedItem.linkedId) {
+                    if (currentSection === 'transferout') {
+                        const target = selectedItem.targetBranch;
+                        let matchIn = db[target].transferin.find(x => x.linkedId === selectedItem.linkedId);
+                        if(matchIn) { matchIn.isVoided = true; matchIn.remark = "[VOID VIA ORIGIN] " + matchIn.remark; }
+                    } else if (currentSection === 'transferin') {
+                        const origin = selectedItem.originBranch;
+                        let matchOut = db[origin].transferout.find(x => x.linkedId === selectedItem.linkedId);
+                        if(matchOut) { matchOut.isVoided = true; matchOut.remark = "[VOID VIA TARGET] " + matchOut.remark; }
+                    }
+                }
+
+                pushSystemAuditLog(currentBranch, "MARK_VOID", `Flagged item index ${index} as Voided. Code: ${selectedItem.code}`);
+                
+                const todayISO = document.getElementById('inp-date')?.value || new Date().toISOString().split('T')[0];
+                if(currentSection === 'sale') renderFinancialDashboards(todayISO);
+                renderTableData();
+            }
+        }
+
+        function renderTableData() {
+            const head = document.getElementById('table-head');
+            const body = document.getElementById('table-body');
+            body.innerHTML = '';
+
+            const canPerformDelete = isDeleteAllowed();
+            const symbol = branchCurrencyMapping[currentBranch]?.symbol || "Ks";
+
+            if (currentSection === 'closing') {
+                head.innerHTML = `<tr><th>Item Code</th><th>Item Name</th><th>Opening</th><th>Purchase(+)</th><th>Trans-In(+)</th><th>Sale(-)</th><th>Trans-Out(-)</th><th>FOC(-)</th><th>Damage(-)</th><th>Closing Balance (Box/Pk/Pcs)</th><th>Total (Pcs)</th></tr>`;
+                const selectedClosingDate = filterStartDate || new Date().toISOString().split('T')[0];
+
+                db[currentBranch].opening.forEach(item => {
+                    let c = item.code;
+                    let formatRule = { boxRule: item.boxRule, pkRule: item.pkRule };
+
+                    let sumOnDate = (sec) => db[currentBranch][sec]
+                        .filter(x => x.code === c && x.timestamp === selectedClosingDate && !x.isVoided)
+                        .reduce((a, b) => a + b.qty, 0);
+
+                    let op = item.isVoided ? 0 : item.qty;
+                    let pur = sumOnDate('purchase');
+                    let tIn = sumOnDate('transferin');
+                    let sl = sumOnDate('sale');
+                    let tOut = sumOnDate('transferout');
+                    let fc = sumOnDate('foc');
+                    let dmg = sumOnDate('damage');
+                    
+                    let closingVal = op + pur + tIn - sl - tOut - fc - dmg;
+                    let closingPkgText = convertPcsToPackageText(closingVal, formatRule);
+
+                    body.innerHTML += `<tr>
+                        <td>${c}</td>
+                        <td><strong>${item.name}</strong></td>
+                        <td><span class="badge-qty">${convertPcsToPackageText(op, formatRule)}</span></td>
+                        <td><span class="badge-qty">${convertPcsToPackageText(pur, formatRule)}</span></td>
+                        <td><span class="badge-qty">${convertPcsToPackageText(tIn, formatRule)}</span></td>
+                        <td><span class="badge-qty">${convertPcsToPackageText(sl, formatRule)}</span></td>
+                        <td><span class="badge-qty">${convertPcsToPackageText(tOut, formatRule)}</span></td>
+                        <td><span class="badge-qty">${convertPcsToPackageText(fc, formatRule)}</span></td>
+                        <td><span class="badge-qty">${convertPcsToPackageText(dmg, formatRule)}</span></td>
+                        <td style="font-weight:bold; color:${closingVal < 0 ? 'var(--danger)' : 'var(--text-dark)'}">${closingPkgText}</td>
+                        <td><span class="badge-total-pcs">${closingVal} Pcs</span></td>
+                    </tr>`;
+                });
+            } else if (currentSection === 'sale') {
+                head.innerHTML = `<tr><th>Date</th><th>Item Code</th><th>Description</th><th>Qty Sold</th><th>Pricing Mode</th><th>Total Gross</th><th>Payment</th><th>Channel</th><th>Paid In</th><th>Due Balance</th><th>Remark</th><th>Action Panel</th></tr>`;
+                let dataset = db[currentBranch].sale;
+
+                if (filterStartDate && filterEndDate) {
+                    dataset = dataset.filter(item => item.timestamp >= filterStartDate && item.timestamp <= filterEndDate);
+                }
+
+                dataset.forEach((item, index) => {
+                    let trClass = item.isVoided ? 'class="voided-row"' : '';
+                    
+                    let actionHtml = "";
+                    if(item.isVoided) {
+                        actionHtml = canPerformDelete 
+                            ? `<button class="btn-delete" onclick="removeItemEntry(${index})"><i class='bx bx-trash'></i> Admin Delete</button>`
+                            : `<span style="font-size:11px; font-weight:bold; color:var(--danger);"><i class='bx bx-block'></i> Voided Ledger</span>`;
+                    } else {
+                        actionHtml = `<button class="btn-mark-void" onclick="staffFlagVoidAction(${index})"><i class='bx bx-comment-error'></i> မှားယွင်းစာရင်း</button>`;
+                        if(canPerformDelete) {
+                            actionHtml += ` <button class="btn-delete" onclick="removeItemEntry(${index})"><i class='bx bx-trash'></i></button>`;
+                        }
+                    }
+
+                    let m = item.revenueMetrics;
+                    let badgeClass = item.paymentType === 'cash' ? 'cash' : 'credit';
+                    let badgeText = item.paymentType === 'cash' ? 'လက်ငင်း' : 'အကြွေးကျန်';
+                    let actualPaid = m.cashReceived + m.kpayReceived + m.bankReceived;
+
+                    body.innerHTML += `<tr ${trClass}>
+                        <td>${item.timestamp}</td><td>${item.code}</td>
+                        <td><strong>${item.name}</strong><br><small>${item.breakdownText}</small></td>
+                        <td><span class="badge-total-pcs">${item.qty} Pcs</span></td>
+                        <td><span style="font-size:12px; font-weight:600; color:var(--purple);">${item.priceMethodology || 'Pcs Rate'}</span></td>
+                        <td style="font-weight:bold;">${m.totalGrossRevenue.toLocaleString()} ${symbol}</td>
+                        <td><span class="badge-payment ${badgeClass}">${badgeText}</span></td>
+                        <td><strong>${item.paymentChannel}</strong></td>
+                        <td style="font-weight:600;">${actualPaid.toLocaleString()} ${symbol}</td>
+                        <td style="font-weight:600;">${m.dueBalance.toLocaleString()} ${symbol}</td>
+                        <td>${item.remark || '-'}</td><td>${actionHtml}</td>
+                    </tr>`;
+                });
+            } else {
+                head.innerHTML = `<tr><th>Date Reference</th><th>Item Code</th><th>Product Description</th><th>Registered Quantities</th><th>Total Base</th><th>Remark</th><th>Action Panel</th></tr>`;
+                let dataset = db[currentBranch][currentSection];
+
+                if (filterStartDate && filterEndDate && currentSection !== 'opening') {
+                    dataset = dataset.filter(item => item.timestamp >= filterStartDate && item.timestamp <= filterEndDate);
+                }
+
+                dataset.forEach((item, index) => {
+                    let trClass = item.isVoided ? 'class="voided-row"' : '';
+                    
+                    let actionHtml = "";
+                    if(item.isVoided) {
+                        actionHtml = canPerformDelete 
+                            ? `<button class="btn-delete" onclick="removeItemEntry(${index})"><i class='bx bx-trash'></i> Admin Delete</button>`
+                            : `<span style="font-size:11px; font-weight:bold; color:var(--danger);"><i class='bx bx-block'></i> Voided</span>`;
+                    } else {
+                        actionHtml = `<button class="btn-mark-void" onclick="staffFlagVoidAction(${index})"><i class='bx bx-comment-error'></i> မှားယွင်းစာရင်း</button>`;
+                        if(canPerformDelete) {
+                            actionHtml += ` <button class="btn-delete" onclick="removeItemEntry(${index})"><i class='bx bx-trash'></i></button>`;
+                        }
+                    }
+
+                    let formatRule = { boxRule: item.boxRule, pkRule: item.pkRule };
+                    let displayPackage = item.breakdownText || convertPcsToPackageText(item.qty, formatRule);
+
+                    body.innerHTML += `<tr ${trClass}>
+                        <td>${item.timestamp}</td><td>${item.code}</td><td><strong>${item.name}</strong></td><td>${displayPackage}</td>
+                        <td><span class="badge-total-pcs">${item.qty} Pcs</span></td><td>${item.remark || '-'}</td><td>${actionHtml}</td>
+                    </tr>`;
+                });
+            }
+        }
+
+        function renderMonthlyConsolidation() {
+            if (currentUserSession.role !== 'admin') {
+                document.getElementById('m-filter-branch').value = currentUserSession.role;
+            }
+
+            const targetBranch = document.getElementById('m-filter-branch').value;
+            const targetMonth = document.getElementById('m-filter-month').value; 
+            const tbody = document.getElementById('monthly-table-body');
+            tbody.innerHTML = '';
+
+            if(!targetMonth) return;
+
+            db[targetBranch].opening.forEach(item => {
+                const c = item.code;
+                let formatRule = { boxRule: item.boxRule, pkRule: item.pkRule };
+
+                let sumForMonth = (sec) => db[targetBranch][sec]
+                    .filter(x => x.code === c && x.timestamp.startsWith(targetMonth) && !x.isVoided)
+                    .reduce((a, b) => a + b.qty, 0);
+
+                let op = item.isVoided ? 0 : item.qty;
+                let pur = sumForMonth('purchase');
+                let tIn = sumForMonth('transferin');
+                let sl = sumForMonth('sale');
+                let tOut = sumForMonth('transferout');
+                let fc = sumForMonth('foc');
+                let dmg = sumForMonth('damage');
+                
+                let closingVal = op + pur + tIn - sl - tOut - fc - dmg;
+
+                tbody.innerHTML += `<tr>
+                    <td>${c}</td>
+                    <td><strong>${item.name}</strong></td>
+                    <td><span class="badge-qty">${convertPcsToPackageText(op, formatRule)}</span></td>
+                    <td><span class="badge-qty">${convertPcsToPackageText(pur, formatRule)}</span></td>
+                    <td><span class="badge-qty">${convertPcsToPackageText(tIn, formatRule)}</span></td>
+                    <td><span class="badge-qty">${convertPcsToPackageText(sl, formatRule)}</span></td>
+                    <td><span class="badge-qty">${convertPcsToPackageText(tOut, formatRule)}</span></td>
+                    <td><span class="badge-qty">${convertPcsToPackageText(fc, formatRule)}</span></td>
+                    <td><span class="badge-qty">${convertPcsToPackageText(dmg, formatRule)}</span></td>
+                    <td style="font-weight:bold; color:${closingVal < 0 ? 'var(--danger)' : 'var(--text-dark)'}">${convertPcsToPackageText(closingVal, formatRule)}</td>
+                    <td><span class="badge-total-pcs">${closingVal} Pcs</span></td>
+                </tr>`;
+            });
+        }
+
+        function removeItemEntry(index) {
+            if (!isDeleteAllowed()) { alert("Unauthorized Action."); return; }
+            if (!confirm("ဒီစာရင်းကို Database ထဲကနေ အပြီးပိုင် ဖျက်ထုတ်ပစ်ရန် သေချာပါသလား?")) return;
+            const selectedItem = db[currentBranch][currentSection][index];
+
+            if (selectedItem.linkedId) {
+                const targetId = selectedItem.targetBranch;
+                if(targetId) db[targetId].transferin = db[targetId].transferin.filter(x => x.linkedId !== selectedItem.linkedId);
+                const originId = selectedItem.originBranch;
+                if(originId) db[originId].transferout = db[originId].transferout.filter(x => x.linkedId !== selectedItem.linkedId);
+            }
+
+            pushSystemAuditLog(currentBranch, `HARD_DELETE`, `Admin permanently removed SKU: ${selectedItem.code}`);
+            db[currentBranch][currentSection].splice(index, 1);
+            
+            const todayISO = document.getElementById('inp-date')?.value || new Date().toISOString().split('T')[0];
+            if(currentSection === 'sale') renderFinancialDashboards(todayISO);
+            renderTableData();
+        }
+
+        function updateDashboardMetrics() {
+            if(document.getElementById('main-system').className === 'authenticated' && currentUserSession.role === 'admin') {
+                // Update Card Metrics
+                document.getElementById('dash-my').innerText = db.mongyong.opening.length;
+                document.getElementById('dash-ml').innerText = db.monglar.opening.length;
+                document.getElementById('dash-mp').innerText = db.mongpouk.opening.length;
+                document.getElementById('dash-tl').innerText = db.tachileik.opening.length;
+                document.getElementById('dash-ls').innerText = db.lashio.opening.length;
+
+                // Render Login History for Admin
+                renderLoginHistoryTable();
+                
+                // Refresh the Active/Inactive Status Dot indicators for Admin Dashboard View
+                refreshLiveStatusIndicatorDots();
+
+                // Compute Matrix Summary Table
+                const targetDashDate = document.getElementById('dash-filter-date').value || new Date().toISOString().split('T')[0];
+                const matrixTbody = document.getElementById('dash-summary-tbody');
+                matrixTbody.innerHTML = '';
+
+                branchList.forEach(br => {
+                    const symbol = branchCurrencyMapping[br.id]?.symbol || "Ks";
+                    const activeSkusCount = db[br.id].opening.length;
+                    
+                    let daySales = db[br.id].sale.filter(x => x.timestamp === targetDashDate && !x.isVoided);
+
+                    let totalGross = daySales.reduce((a, b) => a + (b.revenueMetrics?.totalGrossRevenue || 0), 0);
+                    let totalCashCollected = daySales.reduce((a, b) => a + (b.revenueMetrics?.cashReceived || 0), 0);
+                    let totalKpayCollected = daySales.reduce((a, b) => a + (b.revenueMetrics?.kpayReceived || 0), 0);
+                    let totalBankCollected = daySales.reduce((a, b) => a + (b.revenueMetrics?.bankReceived || 0), 0);
+                    
+                    let aggregateReceived = totalCashCollected + totalKpayCollected + totalBankCollected;
+                    let totalDue = daySales.reduce((a, b) => a + (b.revenueMetrics?.dueBalance || 0), 0);
+
+                    matrixTbody.innerHTML += `
+                        <tr>
+                            <td><strong><i class='bx bx-store-alt' style='color:var(--accent);'></i> ${br.name}</strong></td>
+                            <td><span style="font-size:12px; font-weight:bold; color:var(--text-muted);">${branchCurrencyMapping[br.id].text}</span></td>
+                            <td><span class="badge-qty" style="background:#e0f2fe; color:#0369a1;">${activeSkusCount} items</span></td>
+                            <td style="font-weight:700; color:var(--accent);">${totalGross.toLocaleString()} ${symbol}</td>
+                            <td style="font-weight:700; color:var(--success);">${aggregateReceived.toLocaleString()} ${symbol}</td>
+                            <td style="font-weight:700; color:${totalDue > 0 ? 'var(--danger)' : 'var(--text-muted)'};">${totalDue.toLocaleString()} ${symbol}</td>
+                        </tr>
+                    `;
+                });
+            }
+        }
+
+        function exportTableData() {
+            let table = document.getElementById("data-table");
+            window.open('data:application/vnd.ms-excel,' + encodeURIComponent(table.outerHTML));
+        }
+
+        function exportMonthlyReport() {
+            let table = document.getElementById("monthly-data-table");
+            window.open('data:application/vnd.ms-excel,' + encodeURIComponent(table.outerHTML));
+        }
+    </script>
+</body>
+</html>
